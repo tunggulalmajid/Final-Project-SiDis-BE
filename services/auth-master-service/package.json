@@ -1,0 +1,21 @@
+{
+  "name": "auth-master-service",
+  "version": "1.0.0",
+  "description": "Authentication, RBAC, Master Data (Puskesmas, Posyandu, Users, Balita) + gRPC Server",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.12.5",
+    "@grpc/proto-loader": "^0.7.13",
+    "axios": "^1.7.9",
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "mysql2": "^3.11.5",
+    "uuid": "^11.0.3",
+    "zod": "^3.23.8"
+  }
+}
