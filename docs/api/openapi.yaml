@@ -1,0 +1,923 @@
+openapi: 3.0.3
+info:
+  title: Sistem Informasi Posyandu Terintegrasi API
+  version: 1.0.0
+  description: |
+    Dokumentasi REST API terpadu untuk **Sistem Informasi Pelayanan dan Pemantauan Tumbuh Kembang Posyandu Terintegrasi**.
+    Seluruh endpoint diakses melalui **API Gateway (`http://localhost:8000`)** dengan format amplop respons seragam:
+    ```json
+    {
+      "success": true,
+      "message": "string",
+      "data": {},
+      "errors": null
+    }
+    ```
+servers:
+  - url: http://localhost:8000
+    description: Local API Gateway (Docker Compose)
+
+tags:
+  - name: Auth
+    description: FR-01 Autentikasi, Registrasi Masyarakat, & Profil Pengguna
+  - name: Master
+    description: FR-02 & FR-03 Data Puskesmas, Posyandu, Petugas, & Balita
+  - name: Schedules
+    description: FR-04 Jadwal Kegiatan Posyandu
+  - name: Measurements
+    description: FR-05, FR-06, FR-07 Pengukuran Antropometri, Z-Score WHO, & KMS Digital
+  - name: Consultations
+    description: FR-08 & FR-09 Konsultasi Tumbuh Kembang & Tindak Lanjut Medis
+  - name: Reports
+    description: FR-13 Rekapitulasi Statistik Posyandu & Wilayah
+  - name: Articles
+    description: FR-10 & FR-11 Artikel Edukasi Kesehatan Ibu & Anak
+  - name: Notifications
+    description: FR-12 Notifikasi Sistem Asinkron
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    StandardEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          nullable: true
+        errors:
+          type: array
+          nullable: true
+          items:
+            type: object
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Terjadi kesalahan validasi input.
+        data:
+          nullable: true
+          example: null
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              detail:
+                type: string
+
+    RegisterRequest:
+      type: object
+      required: [nik, nama_lengkap, email, no_hp, password, posyandu_uuid]
+      properties:
+        nik:
+          type: string
+          example: "3509123456780001"
+        nama_lengkap:
+          type: string
+          example: Siti Aminah
+        email:
+          type: string
+          format: email
+          example: siti.aminah@example.com
+        no_hp:
+          type: string
+          example: "081234567890"
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: Password123!
+        posyandu_uuid:
+          type: string
+          format: uuid
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: kader1@posyandu.id
+        password:
+          type: string
+          format: password
+          example: Password123!
+
+    PuskesmasInput:
+      type: object
+      required: [kode_puskesmas, nama_puskesmas, kecamatan, alamat]
+      properties:
+        kode_puskesmas:
+          type: string
+          example: PKM-JBR-01
+        nama_puskesmas:
+          type: string
+          example: Puskesmas Sumbersari
+        kecamatan:
+          type: string
+          example: Sumbersari
+        alamat:
+          type: string
+          example: Jl. Letjen Panjaitan No. 10, Jember
+        no_telepon:
+          type: string
+          example: "0331-334455"
+
+    PosyanduInput:
+      type: object
+      required: [puskesmas_uuid, nama_posyandu, desa_kelurahan, alamat]
+      properties:
+        puskesmas_uuid:
+          type: string
+          format: uuid
+        nama_posyandu:
+          type: string
+          example: Posyandu Melati 01
+        desa_kelurahan:
+          type: string
+          example: Kebonsari
+        rw:
+          type: string
+          example: "04"
+        alamat:
+          type: string
+          example: Jl. Karimata Gang IV No. 2
+        status_aktif:
+          type: boolean
+          default: true
+
+    UserCreateInput:
+      type: object
+      required: [nama_lengkap, email, password, role]
+      properties:
+        nik:
+          type: string
+        nama_lengkap:
+          type: string
+        email:
+          type: string
+          format: email
+        no_hp:
+          type: string
+        password:
+          type: string
+          minLength: 8
+        role:
+          type: string
+          enum: [admin, puskesmas, kader, masyarakat]
+        puskesmas_uuid:
+          type: string
+          format: uuid
+          nullable: true
+        posyandu_uuid:
+          type: string
+          format: uuid
+          nullable: true
+
+    BalitaInput:
+      type: object
+      required: [orang_tua_uuid, posyandu_uuid, nama_balita, jenis_kelamin, tanggal_lahir]
+      properties:
+        orang_tua_uuid:
+          type: string
+          format: uuid
+        posyandu_uuid:
+          type: string
+          format: uuid
+        nik_balita:
+          type: string
+        nama_balita:
+          type: string
+          example: Ahmad Zaki
+        jenis_kelamin:
+          type: string
+          enum: [L, P]
+        tanggal_lahir:
+          type: string
+          format: date
+          example: "2024-06-15"
+        berat_lahir_kg:
+          type: number
+          example: 3.2
+        panjang_lahir_cm:
+          type: number
+          example: 49.5
+        anak_ke:
+          type: integer
+          example: 1
+
+    ScheduleInput:
+      type: object
+      required: [posyandu_uuid, judul_kegiatan, tanggal_kegiatan, waktu_mulai, waktu_selesai]
+      properties:
+        posyandu_uuid:
+          type: string
+          format: uuid
+        judul_kegiatan:
+          type: string
+          example: Penimbangan Rutin & Vitamin A
+        tanggal_kegiatan:
+          type: string
+          format: date
+          example: "2026-12-15"
+        waktu_mulai:
+          type: string
+          example: "08:00:00"
+        waktu_selesai:
+          type: string
+          example: "11:00:00"
+        lokasi_detail:
+          type: string
+          example: Balai RW 04 Kebonsari
+        keterangan:
+          type: string
+        status:
+          type: string
+          enum: [terjadwal, berlangsung, selesai, dibatalkan]
+          default: terjadwal
+
+    MeasurementInput:
+      type: object
+      required: [balita_uuid, tanggal_ukur, berat_badan_kg, tinggi_badan_cm]
+      properties:
+        balita_uuid:
+          type: string
+          format: uuid
+        jadwal_uuid:
+          type: string
+          format: uuid
+          nullable: true
+        tanggal_ukur:
+          type: string
+          format: date
+          example: "2026-12-02"
+        berat_badan_kg:
+          type: number
+          example: 10.5
+        tinggi_badan_cm:
+          type: number
+          example: 82.0
+        cara_ukur:
+          type: string
+          enum: [berdiri, telentang]
+          default: berdiri
+        catatan_kader:
+          type: string
+
+    NutritionCalcInput:
+      type: object
+      required: [jenis_kelamin, tanggal_lahir, berat_badan_kg, tinggi_badan_cm]
+      properties:
+        balita_uuid:
+          type: string
+          format: uuid
+          nullable: true
+        jenis_kelamin:
+          type: string
+          enum: [L, P]
+        tanggal_lahir:
+          type: string
+          format: date
+          example: "2024-06-15"
+        tanggal_simulasi:
+          type: string
+          format: date
+          example: "2026-12-02"
+        berat_badan_kg:
+          type: number
+          example: 10.2
+        tinggi_badan_cm:
+          type: number
+          example: 80.5
+        simpan_riwayat:
+          type: boolean
+          default: true
+
+    ConsultationCreateInput:
+      type: object
+      required: [balita_uuid, keluhan_utama]
+      properties:
+        balita_uuid:
+          type: string
+          format: uuid
+        keluhan_utama:
+          type: string
+          example: Nafsu makan menurun 2 minggu terakhir dan berat badan tidak naik.
+
+    ConsultationConfirmInput:
+      type: object
+      required: [version, jadwal_konsultasi, metode_konsultasi]
+      properties:
+        version:
+          type: integer
+          example: 1
+        jadwal_konsultasi:
+          type: string
+          format: date-time
+          example: "2026-12-10T09:00:00Z"
+        metode_konsultasi:
+          type: string
+          enum: [daring, kunjungan_puskesmas]
+        catatan_konfirmasi:
+          type: string
+
+    ConsultationFollowUpInput:
+      type: object
+      required: [diagnosis_ringkas, rekomendasi_intervensi, pemberian_pmt_pemulihan, perlu_rujukan_rs]
+      properties:
+        diagnosis_ringkas:
+          type: string
+        rekomendasi_intervensi:
+          type: string
+        pemberian_pmt_pemulihan:
+          type: boolean
+        perlu_rujukan_rs:
+          type: boolean
+        tanggal_tindak_lanjut:
+          type: string
+          format: date-time
+
+    ArticleInput:
+      type: object
+      required: [judul, kategori, konten]
+      properties:
+        judul:
+          type: string
+        kategori:
+          type: string
+          enum: [gizi_balita, pencegahan_stunting, imunisasi, tumbuh_kembang, kesehatan_ibu]
+        ringkasan:
+          type: string
+        konten:
+          type: string
+        thumbnail_url:
+          type: string
+        status_publikasi:
+          type: string
+          enum: [draft, published, archived]
+          default: draft
+
+paths:
+  /health:
+    get:
+      summary: Health check API Gateway
+      responses:
+        "200":
+          description: API Gateway sehat
+
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: FR-01 Registrasi mandiri akun masyarakat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Akun masyarakat berhasil dibuat
+        "409":
+          description: Email atau NIK sudah terdaftar
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: FR-01 Login dan penerbitan JWT token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login berhasil, mengembalikan access_token dan profil user
+        "401":
+          description: Email atau kata sandi salah
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: FR-01 Mendapatkan profil pengguna aktif
+      responses:
+        "200":
+          description: Profil pengguna
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: FR-01 Logout pengguna
+      responses:
+        "200":
+          description: Logout berhasil
+
+  /api/v1/master/puskesmas:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Daftar Puskesmas
+      responses:
+        "200":
+          description: Daftar Puskesmas
+    post:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Tambah Puskesmas (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PuskesmasInput"
+      responses:
+        "201":
+          description: Puskesmas ditambahkan
+
+  /api/v1/master/puskesmas/{uuid}:
+    patch:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Perbarui Puskesmas (admin)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PuskesmasInput"
+      responses:
+        "200":
+          description: Puskesmas diperbarui
+    delete:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Soft delete Puskesmas (admin)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Puskesmas dihapus
+
+  /api/v1/master/posyandu:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Daftar Posyandu
+      parameters:
+        - name: puskesmas_uuid
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar Posyandu
+    post:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Tambah Posyandu (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosyanduInput"
+      responses:
+        "201":
+          description: Posyandu ditambahkan
+
+  /api/v1/master/posyandu/{uuid}:
+    patch:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Perbarui Posyandu (admin)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Posyandu diperbarui
+    delete:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Soft delete Posyandu (admin)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Posyandu dihapus
+
+  /api/v1/master/users:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Daftar akun pengguna & petugas (admin/kader)
+      parameters:
+        - name: role
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar pengguna
+    post:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Buat akun petugas/pengguna (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreateInput"
+      responses:
+        "201":
+          description: Akun berhasil dibuat
+
+  /api/v1/master/balita:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-03 Daftar profil balita (terisolasi sesuai role)
+      responses:
+        "200":
+          description: Daftar balita
+    post:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-03 Daftarkan profil balita (kader, admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BalitaInput"
+      responses:
+        "201":
+          description: Profil balita dibuat
+
+  /api/v1/master/balita/{uuid}:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-03 Detail profil balita
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detail balita
+    patch:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-03 Perbarui profil balita (kader, admin)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Profil balita diperbarui
+    delete:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-03 Soft delete profil balita (admin, kader)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Profil balita dihapus
+
+  /api/v1/schedules:
+    get:
+      tags: [Schedules]
+      security: [{ bearerAuth: [] }]
+      summary: FR-04 Daftar jadwal kegiatan Posyandu
+      responses:
+        "200":
+          description: Daftar jadwal
+    post:
+      tags: [Schedules]
+      security: [{ bearerAuth: [] }]
+      summary: FR-04 Buat jadwal kegiatan Posyandu (kader, puskesmas)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleInput"
+      responses:
+        "201":
+          description: Jadwal dibuat dan event notifikasi dipublikasikan
+
+  /api/v1/schedules/{uuid}:
+    patch:
+      tags: [Schedules]
+      security: [{ bearerAuth: [] }]
+      summary: FR-04 Perbarui atau batalkan jadwal (kader, puskesmas)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Jadwal diperbarui
+
+  /api/v1/measurements:
+    post:
+      tags: [Measurements]
+      security: [{ bearerAuth: [] }]
+      summary: FR-05 & FR-06 Catat pengukuran antropometri & hitung Z-Score otomatis (kader)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MeasurementInput"
+      responses:
+        "201":
+          description: Pengukuran tersimpan beserta hasil status gizi
+        "409":
+          description: Pencatatan ganda pada balita dan tanggal yang sama atau lock aktif
+
+  /api/v1/measurements/balita/{balita_uuid}/kms:
+    get:
+      tags: [Measurements]
+      security: [{ bearerAuth: [] }]
+      summary: FR-07 Deret waktu pengukuran balita untuk grafik KMS digital
+      parameters:
+        - name: balita_uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Data time-series KMS digital
+
+  /api/v1/nutrition/calculate:
+    post:
+      tags: [Measurements]
+      security: [{ bearerAuth: [] }]
+      summary: FR-06 Kalkulator status gizi mandiri (masyarakat, kader)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NutritionCalcInput"
+      responses:
+        "200":
+          description: Hasil usia bulan, Z-Score, dan klasifikasi BB/U, TB/U, BB/TB
+
+  /api/v1/nutrition/simulations:
+    get:
+      tags: [Measurements]
+      security: [{ bearerAuth: [] }]
+      summary: FR-06 Riwayat simulasi gizi mandiri pengguna aktif
+      responses:
+        "200":
+          description: Daftar riwayat simulasi
+
+  /api/v1/consultations:
+    get:
+      tags: [Consultations]
+      security: [{ bearerAuth: [] }]
+      summary: FR-08 Daftar tiket konsultasi (terisolasi sesuai role)
+      responses:
+        "200":
+          description: Daftar tiket konsultasi
+    post:
+      tags: [Consultations]
+      security: [{ bearerAuth: [] }]
+      summary: FR-08 Ajukan tiket konsultasi tumbuh kembang (masyarakat, kader)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsultationCreateInput"
+      responses:
+        "201":
+          description: Tiket konsultasi berhasil diajukan
+
+  /api/v1/consultations/{uuid}:
+    get:
+      tags: [Consultations]
+      security: [{ bearerAuth: [] }]
+      summary: Detail tiket konsultasi & tindak lanjut medis
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detail konsultasi
+
+  /api/v1/consultations/{uuid}/confirm:
+    patch:
+      tags: [Consultations]
+      security: [{ bearerAuth: [] }]
+      summary: FR-09 Konfirmasi tiket konsultasi dengan Optimistic Locking (puskesmas)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsultationConfirmInput"
+      responses:
+        "200":
+          description: Tiket dikonfirmasi
+        "409":
+          description: Konflik versi (Optimistic Locking)
+
+  /api/v1/consultations/{uuid}/reject:
+    patch:
+      tags: [Consultations]
+      security: [{ bearerAuth: [] }]
+      summary: FR-09 Tolak tiket konsultasi (puskesmas)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Tiket ditolak
+
+  /api/v1/consultations/{uuid}/follow-up:
+    post:
+      tags: [Consultations]
+      security: [{ bearerAuth: [] }]
+      summary: FR-09 Catat diagnosis & rekomendasi tindak lanjut medis (puskesmas)
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsultationFollowUpInput"
+      responses:
+        "201":
+          description: Tindak lanjut medis tersimpan dan tiket selesai
+
+  /api/v1/reports/summary:
+    get:
+      tags: [Reports]
+      security: [{ bearerAuth: [] }]
+      summary: FR-13 Rekapitulasi cakupan penimbangan, sebaran status gizi, & konsultasi (puskesmas, admin)
+      parameters:
+        - name: posyandu_uuid
+          in: query
+          schema: { type: string }
+        - name: start_date
+          in: query
+          schema: { type: string, format: date }
+        - name: end_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Ringkasan statistik agregasi
+
+  /api/v1/articles:
+    get:
+      tags: [Articles]
+      summary: FR-11 Daftar artikel edukasi (publik hanya melihat published)
+      parameters:
+        - name: kategori
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar artikel edukasi
+    post:
+      tags: [Articles]
+      security: [{ bearerAuth: [] }]
+      summary: FR-10 Tambah artikel edukasi (admin, puskesmas)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleInput"
+      responses:
+        "201":
+          description: Artikel dibuat
+
+  /api/v1/articles/{slugOrUuid}:
+    get:
+      tags: [Articles]
+      summary: FR-11 Detail artikel edukasi
+      parameters:
+        - name: slugOrUuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detail artikel
+    patch:
+      tags: [Articles]
+      security: [{ bearerAuth: [] }]
+      summary: FR-10 Perbarui artikel edukasi (admin, puskesmas)
+      parameters:
+        - name: slugOrUuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Artikel diperbarui
+    delete:
+      tags: [Articles]
+      security: [{ bearerAuth: [] }]
+      summary: FR-10 Soft delete artikel edukasi (admin, puskesmas)
+      parameters:
+        - name: slugOrUuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Artikel dihapus
+
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      security: [{ bearerAuth: [] }]
+      summary: FR-12 Daftar notifikasi pengguna aktif
+      responses:
+        "200":
+          description: Daftar notifikasi dan jumlah belum dibaca
+
+  /api/v1/notifications/{uuid}/read:
+    patch:
+      tags: [Notifications]
+      security: [{ bearerAuth: [] }]
+      summary: FR-12 Tandai notifikasi sebagai sudah dibaca
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Notifikasi ditandai dibaca
+
+  /api/v1/notifications/read-all:
+    patch:
+      tags: [Notifications]
+      security: [{ bearerAuth: [] }]
+      summary: FR-12 Tandai seluruh notifikasi pengguna sebagai sudah dibaca
+      responses:
+        "200":
+          description: Seluruh notifikasi ditandai dibaca
