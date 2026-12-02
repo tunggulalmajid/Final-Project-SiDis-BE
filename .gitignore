@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment variables
+.env
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package posyandu.rpc;
+
+// ============================================================================
+// Provided by auth-master-service (Port 50051)
+// ============================================================================
+service MasterDataService {
+  rpc GetBalitaDetail (BalitaRequest) returns (BalitaResponse);
+  rpc GetUsersByScope (UserScopeRequest) returns (UserScopeResponse);
+}
+
+message BalitaRequest {
+  string balita_uuid = 1;
+}
+
+message BalitaResponse {
+  int64 id = 1;
+  string balita_uuid = 2;
+  string nama_balita = 3;
+  string jenis_kelamin = 4;   // "L" or "P"
+  string tanggal_lahir = 5;   // ISO YYYY-MM-DD
+  int64 posyandu_id = 6;
+  string posyandu_uuid = 7;
+  int64 puskesmas_id = 8;
+  string puskesmas_uuid = 9;
+  int64 orang_tua_id = 10;
+  string orang_tua_uuid = 11;
+}
+
+message UserScopeRequest {
+  string role = 1;           // "puskesmas" | "masyarakat" | "kader"
+  int64 puskesmas_id = 2;    // optional filter
+  int64 posyandu_id = 3;     // optional filter
+}
+
+message UserRef {
+  int64 id = 1;
+  string uuid = 2;
+  string nama_lengkap = 3;
+  string role = 4;
+}
+
+message UserScopeResponse {
+  repeated UserRef users = 1;
+}
+
+// ============================================================================
+// Provided by measurement-service (Port 50052)
+// ============================================================================
+service MeasurementLookupService {
+  rpc GetLatestMeasurement (BalitaRequest) returns (MeasurementResponse);
+}
+
+message MeasurementResponse {
+  bool found = 1;
+  int64 id = 2;
+  string pengukuran_uuid = 3;
+  string tanggal_ukur = 4;
+  int32 usia_bulan = 5;
+  double berat_badan_kg = 6;
+  double tinggi_badan_cm = 7;
+  string status_gizi_bb_u = 8;
+  string status_gizi_tb_u = 9;
+  string status_gizi_bb_tb = 10;
+}

@@ -1,0 +1,356 @@
+services:
+  # ============================================================================
+  # Infrastructure Services
+  # ============================================================================
+  mysql:
+    image: mysql:8.0
+    container_name: posyandu-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_posyandu_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_posyandu}
+      MYSQL_USER: ${MYSQL_USER:-posyandu_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-posyandu_app_secret}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./infra/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_posyandu_secret}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - posyandu-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: posyandu-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: posyandu-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-posyandu_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-posyandu_mq_secret}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - posyandu-net
+
+  consul:
+    image: hashicorp/consul:1.18
+    container_name: posyandu-consul
+    restart: unless-stopped
+    command: agent -server -ui -node=server-1 -bootstrap-expect=1 -client=0.0.0.0
+    ports:
+      - "8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "info"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  # ============================================================================
+  # Microservices (Polyglot: Node.js + Python)
+  # ============================================================================
+  auth-master-service:
+    build:
+      context: .
+      dockerfile: services/auth-master-service/Dockerfile
+    container_name: posyandu-auth-master
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      GRPC_PORT: 50051
+      SERVICE_NAME: auth-master-service
+      SERVICE_HOST: auth-master-service
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_posyandu}
+      MYSQL_USER: ${MYSQL_USER:-posyandu_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-posyandu_app_secret}
+      JWT_SECRET: ${JWT_SECRET:-posyandu_super_secret_jwt_key_change_in_production_2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      CONSUL_HOST: consul
+      CONSUL_PORT: 8500
+    ports:
+      - "3001:3001"
+      - "50051:50051"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  measurement-service-1:
+    build:
+      context: .
+      dockerfile: services/measurement-service/Dockerfile
+    container_name: posyandu-measurement-1
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      GRPC_PORT: 50052
+      INSTANCE_ID: measurement-service-1
+      SERVICE_NAME: measurement-service
+      SERVICE_HOST: measurement-service-1
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_posyandu}
+      MYSQL_USER: ${MYSQL_USER:-posyandu_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-posyandu_app_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-posyandu_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-posyandu_mq_secret}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-posyandu.events}
+      CONSUL_HOST: consul
+      CONSUL_PORT: 8500
+      AUTH_MASTER_GRPC_TARGET: auth-master-service:50051
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+      auth-master-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  measurement-service-2:
+    build:
+      context: .
+      dockerfile: services/measurement-service/Dockerfile
+    container_name: posyandu-measurement-2
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      GRPC_PORT: 50052
+      INSTANCE_ID: measurement-service-2
+      SERVICE_NAME: measurement-service
+      SERVICE_HOST: measurement-service-2
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_posyandu}
+      MYSQL_USER: ${MYSQL_USER:-posyandu_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-posyandu_app_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-posyandu_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-posyandu_mq_secret}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-posyandu.events}
+      CONSUL_HOST: consul
+      CONSUL_PORT: 8500
+      AUTH_MASTER_GRPC_TARGET: auth-master-service:50051
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+      auth-master-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  nginx-lb:
+    image: nginx:1.27-alpine
+    container_name: posyandu-nginx-lb
+    restart: unless-stopped
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      measurement-service-1:
+        condition: service_healthy
+      measurement-service-2:
+        condition: service_healthy
+    networks:
+      - posyandu-net
+
+  consultation-service:
+    build:
+      context: .
+      dockerfile: services/consultation-service/Dockerfile
+    container_name: posyandu-consultation
+    restart: unless-stopped
+    environment:
+      PORT: 3003
+      SERVICE_NAME: consultation-service
+      SERVICE_HOST: consultation-service
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_posyandu}
+      MYSQL_USER: ${MYSQL_USER:-posyandu_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-posyandu_app_secret}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-posyandu_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-posyandu_mq_secret}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-posyandu.events}
+      CONSUL_HOST: consul
+      CONSUL_PORT: 8500
+      AUTH_MASTER_GRPC_TARGET: auth-master-service:50051
+      MEASUREMENT_GRPC_TARGET: measurement-service-1:50052
+    ports:
+      - "3003:3003"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+      auth-master-service:
+        condition: service_healthy
+      measurement-service-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  content-notif-service:
+    build:
+      context: .
+      dockerfile: services/content-notif-service/Dockerfile
+    container_name: posyandu-content-notif
+    restart: unless-stopped
+    environment:
+      PORT: 3004
+      SERVICE_NAME: content-notif-service
+      SERVICE_HOST: content-notif-service
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-db_posyandu}
+      MYSQL_USER: ${MYSQL_USER:-posyandu_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-posyandu_app_secret}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-posyandu_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-posyandu_mq_secret}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-posyandu.events}
+      CONSUL_HOST: consul
+      CONSUL_PORT: 8500
+      AUTH_MASTER_GRPC_TARGET: auth-master-service:50051
+    ports:
+      - "3004:3004"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      consul:
+        condition: service_healthy
+      auth-master-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3004/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+  # ============================================================================
+  # API Gateway + Unified Swagger UI
+  # ============================================================================
+  api-gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: posyandu-api-gateway
+    restart: unless-stopped
+    environment:
+      PORT: 8000
+      SERVICE_NAME: api-gateway
+      SERVICE_HOST: api-gateway
+      JWT_SECRET: ${JWT_SECRET:-posyandu_super_secret_jwt_key_change_in_production_2026}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      CONSUL_HOST: consul
+      CONSUL_PORT: 8500
+      AUTH_MASTER_URL: http://auth-master-service:3001
+      MEASUREMENT_LB_URL: http://nginx-lb:80
+      CONSULTATION_URL: http://consultation-service:3003
+      CONTENT_NOTIF_URL: http://content-notif-service:3004
+    ports:
+      - "8000:8000"
+    depends_on:
+      auth-master-service:
+        condition: service_healthy
+      nginx-lb:
+        condition: service_started
+      consultation-service:
+        condition: service_healthy
+      content-notif-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - posyandu-net
+
+volumes:
+  mysql_data:
+  rabbitmq_data:
+
+networks:
+  posyandu-net:
+    driver: bridge
