@@ -1,0 +1,20 @@
+{
+  "name": "consultation-service",
+  "version": "1.0.0",
+  "description": "Consultation Ticket Lifecycle, Optimistic Locking, Medical Follow-up, and Regional Reports",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.12.5",
+    "@grpc/proto-loader": "^0.7.13",
+    "amqplib": "^0.10.5",
+    "axios": "^1.7.9",
+    "express": "^4.21.2",
+    "morgan": "^1.10.0",
+    "mysql2": "^3.11.5",
+    "uuid": "^11.0.3",
+    "zod": "^3.23.8"
+  }
+}
