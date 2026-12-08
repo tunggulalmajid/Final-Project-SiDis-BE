@@ -218,7 +218,6 @@ def record_measurement(payload: MeasurementCreate, ctx: UserContext = Depends(ge
 # ---------------- FR-06: SELF-ASSESSMENT CALCULATOR ----------------
 @router.post("/api/v1/nutrition/calculate")
 def simulate_nutrition(payload: NutritionCalcRequest, ctx: UserContext = Depends(get_user_context)):
-    _require_roles(ctx, ("masyarakat", "kader", "puskesmas", "admin"))
     sim_date = payload.tanggal_simulasi or date.today()
     calc = calculate_nutrition_status(
         jenis_kelamin=payload.jenis_kelamin,

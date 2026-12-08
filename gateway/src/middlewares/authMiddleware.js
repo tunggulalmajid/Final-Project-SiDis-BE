@@ -34,7 +34,10 @@ function isPublicRoute(req) {
 }
 
 function isOptionalAuthRoute(req) {
-  return req.method === 'GET' && req.path.startsWith('/api/v1/articles');
+  if (req.method === 'GET' && req.path.startsWith('/api/v1/articles')) return true;
+  if (req.method === 'GET' && req.path === '/api/v1/master/posyandu') return true;
+  if (req.method === 'POST' && req.path === '/api/v1/nutrition/calculate') return true;
+  return false;
 }
 
 function authMiddleware(req, res, next) {

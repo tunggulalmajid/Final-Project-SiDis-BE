@@ -10,8 +10,8 @@ router.post('/puskesmas', requireRole('admin'), controller.createPuskesmas);
 router.patch('/puskesmas/:uuid', requireRole('admin'), controller.updatePuskesmas);
 router.delete('/puskesmas/:uuid', requireRole('admin'), controller.deletePuskesmas);
 
-// Posyandu (FR-02)
-router.get('/posyandu', requireRole('admin', 'puskesmas', 'kader', 'masyarakat'), controller.listPosyandu);
+// Posyandu (FR-02 + Public read-only list for registration)
+router.get('/posyandu', controller.listPosyandu);
 router.post('/posyandu', requireRole('admin'), controller.createPosyandu);
 router.patch('/posyandu/:uuid', requireRole('admin'), controller.updatePosyandu);
 router.delete('/posyandu/:uuid', requireRole('admin'), controller.deletePosyandu);
