@@ -8,10 +8,12 @@ const FALLBACKS = {
   contentNotif: process.env.CONTENT_NOTIF_URL || 'http://content-notif-service:3004'
 };
 
-function makeProxy(serviceName, fallbackUrl, useDirectFallback = false) {
+function makeProxy(serviceName, fallbackUrl, prefixes, useDirectFallback = false) {
   return createProxyMiddleware({
     target: fallbackUrl,
     changeOrigin: true,
+    pathFilter: (pathname) =>
+      prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)),
     router: async () => {
       if (useDirectFallback) return fallbackUrl;
       return resolveServiceUrl(serviceName, fallbackUrl);
@@ -33,24 +35,31 @@ function makeProxy(serviceName, fallbackUrl, useDirectFallback = false) {
 }
 
 function registerProxyRoutes(app) {
-  const authMasterProxy = makeProxy('auth-master-service', FALLBACKS.authMaster);
+  const authMasterProxy = makeProxy('auth-master-service', FALLBACKS.authMaster, [
+    '/api/v1/auth',
+    '/api/v1/master'
+  ]);
   // Measurement traffic routes through Nginx Load Balancer (NFR-04)
-  const measurementProxy = makeProxy('measurement-service', FALLBACKS.measurementLb, true);
-  const consultationProxy = makeProxy('consultation-service', FALLBACKS.consultation);
-  const contentNotifProxy = makeProxy('content-notif-service', FALLBACKS.contentNotif);
+  const measurementProxy = makeProxy(
+    'measurement-service',
+    FALLBACKS.measurementLb,
+    ['/api/v1/schedules', '/api/v1/measurements', '/api/v1/nutrition'],
+    true
+  );
+  const consultationProxy = makeProxy('consultation-service', FALLBACKS.consultation, [
+    '/api/v1/consultations',
+    '/api/v1/reports'
+  ]);
+  const contentNotifProxy = makeProxy('content-notif-service', FALLBACKS.contentNotif, [
+    '/api/v1/articles',
+    '/api/v1/notifications'
+  ]);
 
-  app.use('/api/v1/auth', authMasterProxy);
-  app.use('/api/v1/master', authMasterProxy);
-
-  app.use('/api/v1/schedules', measurementProxy);
-  app.use('/api/v1/measurements', measurementProxy);
-  app.use('/api/v1/nutrition', measurementProxy);
-
-  app.use('/api/v1/consultations', consultationProxy);
-  app.use('/api/v1/reports', consultationProxy);
-
-  app.use('/api/v1/articles', contentNotifProxy);
-  app.use('/api/v1/notifications', contentNotifProxy);
+  // Mount at root with pathFilter so Express does NOT strip /api/v1/* prefixes
+  app.use(authMasterProxy);
+  app.use(measurementProxy);
+  app.use(consultationProxy);
+  app.use(contentNotifProxy);
 }
 
 module.exports = registerProxyRoutes;
