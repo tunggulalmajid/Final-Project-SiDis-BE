@@ -279,6 +279,56 @@ async function softDeleteBalita(uuid) {
   return res.affectedRows > 0;
 }
 
+// ---------------- WILAYAH KABUPATEN JEMBER ----------------
+async function findAllKecamatan() {
+  const [rows] = await pool.query(
+    'SELECT id, kode_kecamatan, nama_kecamatan FROM master_kecamatan ORDER BY nama_kecamatan ASC'
+  );
+  return rows;
+}
+
+async function findKecamatanByName(namaKecamatan) {
+  const [rows] = await pool.query(
+    'SELECT id, kode_kecamatan, nama_kecamatan FROM master_kecamatan WHERE LOWER(nama_kecamatan) = LOWER(?) LIMIT 1',
+    [String(namaKecamatan || '').trim()]
+  );
+  return rows[0] || null;
+}
+
+async function findDesaByKecamatan(filters = {}) {
+  let sql = `
+    SELECT d.id, d.kecamatan_id, k.kode_kecamatan, k.nama_kecamatan,
+           d.kode_desa, d.nama_desa_kelurahan, d.tipe
+    FROM master_desa_kelurahan d
+    JOIN master_kecamatan k ON k.id = d.kecamatan_id
+    WHERE 1=1
+  `;
+  const params = [];
+  if (filters.kecamatan_id) {
+    sql += ' AND d.kecamatan_id = ?';
+    params.push(Number(filters.kecamatan_id));
+  }
+  if (filters.kecamatan) {
+    sql += ' AND LOWER(k.nama_kecamatan) = LOWER(?)';
+    params.push(String(filters.kecamatan).trim());
+  }
+  sql += ' ORDER BY d.nama_desa_kelurahan ASC';
+  const [rows] = await pool.query(sql, params);
+  return rows;
+}
+
+async function findDesaByNameAndKecamatan(namaDesa, namaKecamatan) {
+  const [rows] = await pool.query(
+    `SELECT d.id, d.kode_desa, d.nama_desa_kelurahan, d.tipe, k.nama_kecamatan
+     FROM master_desa_kelurahan d
+     JOIN master_kecamatan k ON k.id = d.kecamatan_id
+     WHERE LOWER(d.nama_desa_kelurahan) = LOWER(?) AND LOWER(k.nama_kecamatan) = LOWER(?)
+     LIMIT 1`,
+    [String(namaDesa || '').trim(), String(namaKecamatan || '').trim()]
+  );
+  return rows[0] || null;
+}
+
 module.exports = {
   findAllPuskesmas,
   findPuskesmasByUuid,
@@ -299,5 +349,9 @@ module.exports = {
   findBalitaByUuid,
   createBalita,
   updateBalita,
-  softDeleteBalita
+  softDeleteBalita,
+  findAllKecamatan,
+  findKecamatanByName,
+  findDesaByKecamatan,
+  findDesaByNameAndKecamatan
 };

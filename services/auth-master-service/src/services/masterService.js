@@ -5,19 +5,44 @@ const { AppError } = require('../utils/response');
 
 const BCRYPT_ROUNDS = 12;
 
+// ---------------- WILAYAH KABUPATEN JEMBER ----------------
+async function listKecamatan() {
+  return repo.findAllKecamatan();
+}
+
+async function listDesa(query) {
+  return repo.findDesaByKecamatan({
+    kecamatan_id: query.kecamatan_id,
+    kecamatan: query.kecamatan
+  });
+}
+
 // ---------------- PUSKESMAS ----------------
 async function listPuskesmas() {
   return repo.findAllPuskesmas();
 }
 
 async function createPuskesmas(payload) {
-  return repo.createPuskesmas({ uuid: uuidv4(), ...payload });
+  const kec = await repo.findKecamatanByName(payload.kecamatan);
+  if (!kec) {
+    throw new AppError(422, `Kecamatan '${payload.kecamatan}' tidak valid untuk Kabupaten Jember.`, 'INVALID_KECAMATAN');
+  }
+  return repo.createPuskesmas({ uuid: uuidv4(), ...payload, kecamatan: kec.nama_kecamatan });
 }
 
 async function updatePuskesmas(uuid, payload) {
   const existing = await repo.findPuskesmasByUuid(uuid);
   if (!existing) throw new AppError(404, 'Puskesmas tidak ditemukan.', 'NOT_FOUND');
-  return repo.updatePuskesmas(uuid, payload);
+
+  let normalizedKecamatan = payload.kecamatan;
+  if (payload.kecamatan) {
+    const kec = await repo.findKecamatanByName(payload.kecamatan);
+    if (!kec) {
+      throw new AppError(422, `Kecamatan '${payload.kecamatan}' tidak valid untuk Kabupaten Jember.`, 'INVALID_KECAMATAN');
+    }
+    normalizedKecamatan = kec.nama_kecamatan;
+  }
+  return repo.updatePuskesmas(uuid, { ...payload, kecamatan: normalizedKecamatan });
 }
 
 async function deletePuskesmas(uuid) {
@@ -37,11 +62,21 @@ async function listPosyandu(userContext, query) {
 async function createPosyandu(payload) {
   const pk = await repo.findPuskesmasByUuid(payload.puskesmas_uuid);
   if (!pk) throw new AppError(404, 'Puskesmas pembina tidak ditemukan.', 'PUSKESMAS_NOT_FOUND');
+
+  const desa = await repo.findDesaByNameAndKecamatan(payload.desa_kelurahan, pk.kecamatan);
+  if (!desa) {
+    throw new AppError(
+      422,
+      `Desa/Kelurahan '${payload.desa_kelurahan}' tidak terdaftar di Kecamatan ${pk.kecamatan}, Kabupaten Jember.`,
+      'INVALID_DESA'
+    );
+  }
+
   return repo.createPosyandu({
     uuid: uuidv4(),
     puskesmas_id: pk.id,
     nama_posyandu: payload.nama_posyandu,
-    desa_kelurahan: payload.desa_kelurahan,
+    desa_kelurahan: desa.nama_desa_kelurahan,
     rw: payload.rw,
     alamat: payload.alamat,
     status_aktif: payload.status_aktif ?? true
@@ -51,13 +86,38 @@ async function createPosyandu(payload) {
 async function updatePosyandu(uuid, payload) {
   const existing = await repo.findPosyanduByUuid(uuid);
   if (!existing) throw new AppError(404, 'Posyandu tidak ditemukan.', 'NOT_FOUND');
-  let puskesmasId = undefined;
+
+  let puskesmasId = existing.puskesmas_id;
+  let targetKecamatan;
   if (payload.puskesmas_uuid) {
     const pk = await repo.findPuskesmasByUuid(payload.puskesmas_uuid);
     if (!pk) throw new AppError(404, 'Puskesmas pembina tidak ditemukan.', 'PUSKESMAS_NOT_FOUND');
     puskesmasId = pk.id;
+    targetKecamatan = pk.kecamatan;
+  } else {
+    const pk = await repo.findPuskesmasByUuid(existing.puskesmas_uuid);
+    targetKecamatan = pk?.kecamatan;
   }
-  return repo.updatePosyandu(uuid, { ...payload, puskesmas_id: puskesmasId });
+
+  let normalizedDesa = payload.desa_kelurahan;
+  if (payload.desa_kelurahan || payload.puskesmas_uuid) {
+    const desaName = payload.desa_kelurahan || existing.desa_kelurahan;
+    const desa = await repo.findDesaByNameAndKecamatan(desaName, targetKecamatan);
+    if (!desa) {
+      throw new AppError(
+        422,
+        `Desa/Kelurahan '${desaName}' tidak terdaftar di Kecamatan ${targetKecamatan}, Kabupaten Jember.`,
+        'INVALID_DESA'
+      );
+    }
+    normalizedDesa = desa.nama_desa_kelurahan;
+  }
+
+  return repo.updatePosyandu(uuid, {
+    ...payload,
+    puskesmas_id: payload.puskesmas_uuid ? puskesmasId : undefined,
+    desa_kelurahan: normalizedDesa
+  });
 }
 
 async function deletePosyandu(uuid) {
@@ -190,6 +250,8 @@ async function deleteBalita(userContext, uuid) {
 }
 
 module.exports = {
+  listKecamatan,
+  listDesa,
   listPuskesmas,
   createPuskesmas,
   updatePuskesmas,

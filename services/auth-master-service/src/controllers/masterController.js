@@ -42,6 +42,22 @@ const balitaCreateSchema = z.object({
   anak_ke: z.number().int().positive().optional()
 });
 
+async function listKecamatan(req, res, next) {
+  try {
+    return sendSuccess(res, 200, 'Daftar kecamatan Kabupaten Jember berhasil diambil.', await masterService.listKecamatan());
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function listDesa(req, res, next) {
+  try {
+    return sendSuccess(res, 200, 'Daftar desa/kelurahan Kabupaten Jember berhasil diambil.', await masterService.listDesa(req.query));
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function listPuskesmas(req, res, next) {
   try {
     return sendSuccess(res, 200, 'Daftar Puskesmas berhasil diambil.', await masterService.listPuskesmas());
@@ -173,6 +189,8 @@ async function deleteBalita(req, res, next) {
 }
 
 module.exports = {
+  listKecamatan,
+  listDesa,
   listPuskesmas,
   createPuskesmas,
   updatePuskesmas,

@@ -4,6 +4,10 @@ const { requireRole } = require('../middlewares/rbacMiddleware');
 
 const router = express.Router();
 
+// Wilayah Kabupaten Jember (FR-02)
+router.get('/regions/kecamatan', requireRole('admin', 'puskesmas', 'kader', 'masyarakat'), controller.listKecamatan);
+router.get('/regions/desa', requireRole('admin', 'puskesmas', 'kader', 'masyarakat'), controller.listDesa);
+
 // Puskesmas (FR-02)
 router.get('/puskesmas', requireRole('admin', 'puskesmas', 'kader'), controller.listPuskesmas);
 router.post('/puskesmas', requireRole('admin'), controller.createPuskesmas);
