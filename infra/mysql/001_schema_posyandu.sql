@@ -273,3 +273,26 @@ CREATE TABLE IF NOT EXISTS processed_events (
   processed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (event_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 13. master_kecamatan (Owned by: auth-master-service - Wilayah Kabupaten Jember)
+CREATE TABLE IF NOT EXISTS master_kecamatan (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kode_kecamatan VARCHAR(10) NOT NULL,
+  nama_kecamatan VARCHAR(100) NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_kecamatan_kode (kode_kecamatan),
+  UNIQUE KEY uq_kecamatan_nama (nama_kecamatan)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 14. master_desa_kelurahan (Owned by: auth-master-service - Wilayah Kabupaten Jember)
+CREATE TABLE IF NOT EXISTS master_desa_kelurahan (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kecamatan_id BIGINT UNSIGNED NOT NULL,
+  kode_desa VARCHAR(15) NOT NULL,
+  nama_desa_kelurahan VARCHAR(100) NOT NULL,
+  tipe ENUM('Desa', 'Kelurahan') NOT NULL DEFAULT 'Desa',
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_desa_kode (kode_desa),
+  UNIQUE KEY uq_desa_kecamatan_nama (kecamatan_id, nama_desa_kelurahan),
+  CONSTRAINT fk_desa_kecamatan FOREIGN KEY (kecamatan_id) REFERENCES master_kecamatan (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

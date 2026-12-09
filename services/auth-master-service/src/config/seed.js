@@ -1,7 +1,66 @@
 const bcrypt = require('bcryptjs');
 const pool = require('./db');
+const JEMBER_REGIONS = require('./jemberRegionsData');
+
+async function ensureJemberRegionsSeeded() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS master_kecamatan (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        kode_kecamatan VARCHAR(10) NOT NULL,
+        nama_kecamatan VARCHAR(100) NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_kecamatan_kode (kode_kecamatan),
+        UNIQUE KEY uq_kecamatan_nama (nama_kecamatan)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS master_desa_kelurahan (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        kecamatan_id BIGINT UNSIGNED NOT NULL,
+        kode_desa VARCHAR(15) NOT NULL,
+        nama_desa_kelurahan VARCHAR(100) NOT NULL,
+        tipe ENUM('Desa', 'Kelurahan') NOT NULL DEFAULT 'Desa',
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_desa_kode (kode_desa),
+        UNIQUE KEY uq_desa_kecamatan_nama (kecamatan_id, nama_desa_kelurahan),
+        CONSTRAINT fk_desa_kecamatan FOREIGN KEY (kecamatan_id) REFERENCES master_kecamatan (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    const [cntRows] = await pool.query('SELECT COUNT(*) AS cnt FROM master_desa_kelurahan');
+    if (cntRows[0].cnt >= 248) return;
+
+    for (const kec of JEMBER_REGIONS) {
+      await pool.query(
+        'INSERT IGNORE INTO master_kecamatan (kode_kecamatan, nama_kecamatan) VALUES (?, ?)',
+        [kec.kode, kec.nama]
+      );
+      const [kecRows] = await pool.query(
+        'SELECT id FROM master_kecamatan WHERE kode_kecamatan = ? LIMIT 1',
+        [kec.kode]
+      );
+      const kecId = kecRows[0]?.id;
+      if (!kecId) continue;
+
+      for (let i = 0; i < kec.desa.length; i += 1) {
+        const d = kec.desa[i];
+        const kodeDesa = `${kec.kode}${String(i + 1).padStart(4, '0')}`;
+        await pool.query(
+          'INSERT IGNORE INTO master_desa_kelurahan (kecamatan_id, kode_desa, nama_desa_kelurahan, tipe) VALUES (?, ?, ?, ?)',
+          [kecId, kodeDesa, d.nama, d.tipe]
+        );
+      }
+    }
+    console.log('[Seed] Master wilayah Kabupaten Jember (31 Kecamatan, 248 Desa/Kelurahan) siap.');
+  } catch (err) {
+    console.warn('[Seed Jember Regions] Skipped or failed:', err.message);
+  }
+}
 
 async function seedDemoData() {
+  await ensureJemberRegionsSeeded();
   try {
     const [existing] = await pool.query('SELECT COUNT(*) AS cnt FROM users');
     if (existing[0].cnt > 0) return;
