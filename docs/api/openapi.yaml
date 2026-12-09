@@ -853,6 +853,39 @@ paths:
         "201":
           description: Artikel dibuat
 
+  /api/v1/articles/upload-thumbnail:
+    post:
+      tags: [Articles]
+      security: [{ bearerAuth: [] }]
+      summary: FR-10 Unggah foto thumbnail artikel edukasi (admin, puskesmas)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Thumbnail berhasil diunggah dan mengembalikan thumbnail_url
+
+  /api/v1/articles/uploads/{filename}:
+    get:
+      tags: [Articles]
+      summary: FR-11 Mengambil file gambar thumbnail artikel
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: File gambar thumbnail
+
   /api/v1/articles/{slugOrUuid}:
     get:
       tags: [Articles]
