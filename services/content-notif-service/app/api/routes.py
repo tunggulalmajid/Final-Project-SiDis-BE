@@ -1,13 +1,25 @@
+import os
 import re
 import uuid
+from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..core.responses import AppError, UserContext, envelope_success, get_user_context
 from ..repositories import content_notif_repo
 
 router = APIRouter()
+
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "/app/uploads"))
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 
 
 class ArticleCreate(BaseModel):
@@ -41,6 +53,43 @@ def _require_roles(ctx: UserContext, allowed: tuple[str, ...]):
 
 
 # ---------------- FR-10 & FR-11: ARTICLES ----------------
+@router.post("/api/v1/articles/upload-thumbnail")
+async def upload_thumbnail(
+    file: UploadFile = File(...),
+    ctx: UserContext = Depends(get_user_context),
+):
+    _require_roles(ctx, ("admin", "puskesmas"))
+    ext = ALLOWED_IMAGE_TYPES.get(file.content_type or "")
+    if not ext:
+        raise AppError(422, "Format gambar harus JPG, PNG, atau WEBP.", "INVALID_IMAGE_TYPE")
+
+    contents = await file.read()
+    if len(contents) == 0:
+        raise AppError(422, "File gambar kosong.", "EMPTY_FILE")
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise AppError(422, "Ukuran gambar maksimal 5 MB.", "FILE_TOO_LARGE")
+
+    filename = f"{uuid.uuid4().hex}{ext}"
+    dest = UPLOAD_DIR / filename
+    dest.write_bytes(contents)
+
+    return envelope_success(
+        "Thumbnail artikel berhasil diunggah.",
+        {"filename": filename, "thumbnail_url": f"/api/v1/articles/uploads/{filename}"},
+        status_code=201,
+    )
+
+
+@router.get("/api/v1/articles/uploads/{filename}")
+def get_uploaded_thumbnail(filename: str):
+    if not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp)", filename):
+        raise AppError(404, "Gambar tidak ditemukan.", "IMAGE_NOT_FOUND")
+    file_path = UPLOAD_DIR / filename
+    if not file_path.is_file():
+        raise AppError(404, "Gambar tidak ditemukan.", "IMAGE_NOT_FOUND")
+    return FileResponse(file_path)
+
+
 @router.get("/api/v1/articles")
 def list_articles(
     kategori: Optional[str] = None,
