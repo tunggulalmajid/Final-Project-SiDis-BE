@@ -431,6 +431,31 @@ paths:
         "200":
           description: Logout berhasil
 
+  /api/v1/master/regions/kecamatan:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Daftar 31 Kecamatan resmi Kabupaten Jember
+      responses:
+        "200":
+          description: Daftar kecamatan Kabupaten Jember
+
+  /api/v1/master/regions/desa:
+    get:
+      tags: [Master]
+      security: [{ bearerAuth: [] }]
+      summary: FR-02 Daftar 248 Desa/Kelurahan resmi Kabupaten Jember
+      parameters:
+        - name: kecamatan
+          in: query
+          schema: { type: string }
+        - name: kecamatan_id
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Daftar desa/kelurahan Kabupaten Jember
+
   /api/v1/master/puskesmas:
     get:
       tags: [Master]
