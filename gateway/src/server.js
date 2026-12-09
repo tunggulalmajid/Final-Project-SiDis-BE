@@ -11,7 +11,7 @@ const { registerService, deregisterService } = require('./config/consulClient');
 const app = express();
 const PORT = Number(process.env.PORT || 8000);
 
-app.use(helmet({ contentSecurityPolicy: false }));
+app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 const allowedOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
   : [];
