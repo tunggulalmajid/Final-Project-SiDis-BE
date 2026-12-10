@@ -65,12 +65,25 @@ def _require_roles(ctx: UserContext, allowed: tuple[str, ...]):
 
 # ---------------- FR-04: SCHEDULES ----------------
 @router.get("/api/v1/schedules")
-def list_schedules(ctx: UserContext = Depends(get_user_context)):
+def list_schedules(
+    posyandu_uuid: Optional[str] = None,
+    q: Optional[str] = None,
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    ctx: UserContext = Depends(get_user_context),
+):
     _require_roles(ctx, ("admin", "puskesmas", "kader", "masyarakat"))
     posyandu_id = ctx.posyandu_id if ctx.role in ("kader", "masyarakat") else None
     puskesmas_id = ctx.puskesmas_id if ctx.role == "puskesmas" else None
-    rows = measurement_repo.list_schedules(posyandu_id=posyandu_id, puskesmas_id=puskesmas_id)
-    return envelope_success("Daftar jadwal Posyandu berhasil diambil.", rows)
+    rows, meta = measurement_repo.list_schedules(
+        posyandu_id=posyandu_id,
+        puskesmas_id=puskesmas_id,
+        posyandu_uuid=posyandu_uuid or None,
+        search=q.strip() if q else None,
+        page=page,
+        limit=limit,
+    )
+    return envelope_success("Daftar jadwal Posyandu berhasil diambil.", rows, meta=meta)
 
 
 @router.post("/api/v1/schedules")
@@ -256,10 +269,14 @@ def simulate_nutrition(payload: NutritionCalcRequest, ctx: UserContext = Depends
 
 
 @router.get("/api/v1/nutrition/simulations")
-def list_simulations(ctx: UserContext = Depends(get_user_context)):
+def list_simulations(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    ctx: UserContext = Depends(get_user_context),
+):
     _require_roles(ctx, ("masyarakat", "kader", "puskesmas", "admin"))
-    rows = measurement_repo.list_simulations_by_user(ctx.user_id)
-    return envelope_success("Riwayat simulasi gizi berhasil diambil.", rows)
+    rows, meta = measurement_repo.list_simulations_by_user(ctx.user_id, page=page, limit=limit)
+    return envelope_success("Riwayat simulasi gizi berhasil diambil.", rows, meta=meta)
 
 
 # ---------------- FR-07: KMS DIGITAL ----------------

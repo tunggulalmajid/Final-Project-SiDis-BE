@@ -32,24 +32,60 @@ def find_posyandu_by_uuid(posyandu_uuid: str) -> dict | None:
         return cur.fetchone()
 
 
-def list_schedules(posyandu_id: int | None = None, puskesmas_id: int | None = None) -> list[dict]:
-    sql = """
-        SELECT j.*, py.uuid AS posyandu_uuid, py.nama_posyandu, py.puskesmas_id
+def list_schedules(
+    posyandu_id: int | None = None,
+    puskesmas_id: int | None = None,
+    posyandu_uuid: str | None = None,
+    search: str | None = None,
+    page: int | None = None,
+    limit: int | None = None,
+) -> tuple[list[dict], dict | None]:
+    from_where = """
         FROM jadwal_posyandu j
         JOIN posyandu py ON py.id = j.posyandu_id
         WHERE 1=1
     """
     params = []
     if posyandu_id:
-        sql += " AND j.posyandu_id = %s"
+        from_where += " AND j.posyandu_id = %s"
         params.append(posyandu_id)
     if puskesmas_id:
-        sql += " AND py.puskesmas_id = %s"
+        from_where += " AND py.puskesmas_id = %s"
         params.append(puskesmas_id)
-    sql += " ORDER BY j.tanggal_kegiatan DESC, j.waktu_mulai ASC"
+    if posyandu_uuid:
+        from_where += " AND py.uuid = %s"
+        params.append(posyandu_uuid)
+    if search:
+        from_where += " AND (j.judul_kegiatan LIKE %s OR j.lokasi_detail LIKE %s)"
+        like = f"%{search}%"
+        params.extend([like, like])
+    order_by = " ORDER BY j.tanggal_kegiatan DESC, j.waktu_mulai ASC"
+
     with db_cursor() as (cur, _):
-        cur.execute(sql, tuple(params))
-        return [_serialize_row(r) for r in cur.fetchall()]
+        if page is None and limit is None:
+            cur.execute(
+                f"SELECT j.*, py.uuid AS posyandu_uuid, py.nama_posyandu, py.puskesmas_id {from_where} {order_by}",
+                tuple(params),
+            )
+            return [_serialize_row(r) for r in cur.fetchall()], None
+
+        p = max(1, page or 1)
+        l = min(100, max(1, limit or 10))
+        offset = (p - 1) * l
+        cur.execute(f"SELECT COUNT(*) AS total {from_where}", tuple(params))
+        total = int(cur.fetchone()["total"])
+        cur.execute(
+            f"SELECT j.*, py.uuid AS posyandu_uuid, py.nama_posyandu, py.puskesmas_id {from_where} {order_by} LIMIT %s OFFSET %s",
+            tuple([*params, l, offset]),
+        )
+        rows = [_serialize_row(r) for r in cur.fetchall()]
+        meta = {
+            "page": p,
+            "limit": l,
+            "total": total,
+            "total_pages": max(1, (total + l - 1) // l),
+        }
+        return rows, meta
 
 
 def find_schedule_by_uuid(uuid: str) -> dict | None:
@@ -212,10 +248,31 @@ def save_simulation(data: dict) -> dict:
         return _serialize_row(cur.fetchone())
 
 
-def list_simulations_by_user(user_id: int) -> list[dict]:
+def list_simulations_by_user(
+    user_id: int,
+    page: int | None = None,
+    limit: int | None = None,
+) -> tuple[list[dict], dict | None]:
+    base_select = "SELECT r.*, b.nama_balita"
+    from_where = "FROM riwayat_simulasi_gizi r LEFT JOIN balita b ON b.id = r.balita_id WHERE r.user_id = %s"
+    order_by = "ORDER BY r.created_at DESC"
+
     with db_cursor() as (cur, _):
-        cur.execute(
-            "SELECT * FROM riwayat_simulasi_gizi WHERE user_id = %s ORDER BY created_at DESC LIMIT 50",
-            (user_id,),
-        )
-        return [_serialize_row(r) for r in cur.fetchall()]
+        if page is None and limit is None:
+            cur.execute(f"{base_select} {from_where} {order_by} LIMIT 50", (user_id,))
+            return [_serialize_row(r) for r in cur.fetchall()], None
+
+        p = max(1, page or 1)
+        l = min(100, max(1, limit or 10))
+        offset = (p - 1) * l
+        cur.execute(f"SELECT COUNT(*) AS total {from_where}", (user_id,))
+        total = int(cur.fetchone()["total"])
+        cur.execute(f"{base_select} {from_where} {order_by} LIMIT %s OFFSET %s", (user_id, l, offset))
+        rows = [_serialize_row(r) for r in cur.fetchall()]
+        meta = {
+            "page": p,
+            "limit": l,
+            "total": total,
+            "total_pages": max(1, (total + l - 1) // l),
+        }
+        return rows, meta
