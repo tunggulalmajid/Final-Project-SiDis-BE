@@ -1,11 +1,46 @@
 const pool = require('../config/db');
 
+async function paginatedQuery(baseSelect, fromWhere, orderBy, params, pagination) {
+  if (!pagination) {
+    const [rows] = await pool.query(`${baseSelect} ${fromWhere} ${orderBy}`, params);
+    return { rows, meta: null };
+  }
+  const { page, limit } = pagination;
+  const offset = (page - 1) * limit;
+  const [[countRow]] = await pool.query(`SELECT COUNT(*) AS total ${fromWhere}`, params);
+  const total = Number(countRow?.total || 0);
+  const [rows] = await pool.query(`${baseSelect} ${fromWhere} ${orderBy} LIMIT ? OFFSET ?`, [
+    ...params,
+    limit,
+    offset
+  ]);
+  return {
+    rows,
+    meta: {
+      page,
+      limit,
+      total,
+      total_pages: Math.max(1, Math.ceil(total / limit))
+    }
+  };
+}
+
 // ---------------- PUSKESMAS ----------------
-async function findAllPuskesmas() {
-  const [rows] = await pool.query(
-    'SELECT id, uuid, kode_puskesmas, nama_puskesmas, kecamatan, alamat, no_telepon, created_at, updated_at FROM puskesmas WHERE deleted_at IS NULL ORDER BY nama_puskesmas ASC'
+async function findAllPuskesmas(filters = {}, pagination = null) {
+  let fromWhere = 'FROM puskesmas WHERE deleted_at IS NULL';
+  const params = [];
+  if (filters.q) {
+    fromWhere += ' AND (nama_puskesmas LIKE ? OR kode_puskesmas LIKE ? OR kecamatan LIKE ?)';
+    const like = `%${filters.q}%`;
+    params.push(like, like, like);
+  }
+  return paginatedQuery(
+    'SELECT id, uuid, kode_puskesmas, nama_puskesmas, kecamatan, alamat, no_telepon, created_at, updated_at',
+    fromWhere,
+    'ORDER BY nama_puskesmas ASC',
+    params,
+    pagination
   );
-  return rows;
 }
 
 async function findPuskesmasByUuid(uuid) {
@@ -41,26 +76,34 @@ async function softDeletePuskesmas(uuid) {
 }
 
 // ---------------- POSYANDU ----------------
-async function findAllPosyandu(filters = {}) {
-  let sql = `
-    SELECT p.id, p.uuid, p.puskesmas_id, pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
-           p.nama_posyandu, p.desa_kelurahan, p.rw, p.alamat, p.status_aktif, p.created_at
+async function findAllPosyandu(filters = {}, pagination = null) {
+  let fromWhere = `
     FROM posyandu p
     JOIN puskesmas pk ON pk.id = p.puskesmas_id
     WHERE p.deleted_at IS NULL AND pk.deleted_at IS NULL
   `;
   const params = [];
   if (filters.puskesmas_id) {
-    sql += ' AND p.puskesmas_id = ?';
+    fromWhere += ' AND p.puskesmas_id = ?';
     params.push(filters.puskesmas_id);
   }
   if (filters.puskesmas_uuid) {
-    sql += ' AND pk.uuid = ?';
+    fromWhere += ' AND pk.uuid = ?';
     params.push(filters.puskesmas_uuid);
   }
-  sql += ' ORDER BY p.nama_posyandu ASC';
-  const [rows] = await pool.query(sql, params);
-  return rows;
+  if (filters.q) {
+    fromWhere += ' AND (p.nama_posyandu LIKE ? OR p.desa_kelurahan LIKE ?)';
+    const like = `%${filters.q}%`;
+    params.push(like, like);
+  }
+  return paginatedQuery(
+    `SELECT p.id, p.uuid, p.puskesmas_id, pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
+            p.nama_posyandu, p.desa_kelurahan, p.rw, p.alamat, p.status_aktif, p.created_at`,
+    fromWhere,
+    'ORDER BY p.nama_posyandu ASC',
+    params,
+    pagination
+  );
 }
 
 async function findPosyanduByUuid(uuid) {
@@ -113,8 +156,8 @@ async function findUserByEmail(email) {
 async function findUserByUuid(uuid) {
   const [rows] = await pool.query(
     `SELECT u.id, u.uuid, u.nik, u.nama_lengkap, u.email, u.no_hp, u.role,
-            u.puskesmas_id, pk.uuid AS puskesmas_uuid,
-            u.posyandu_id, py.uuid AS posyandu_uuid,
+            u.puskesmas_id, pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
+            u.posyandu_id, py.uuid AS posyandu_uuid, py.nama_posyandu,
             u.is_active, u.last_login_at, u.created_at
      FROM users u
      LEFT JOIN puskesmas pk ON pk.id = u.puskesmas_id
@@ -125,12 +168,59 @@ async function findUserByUuid(uuid) {
   return rows[0] || null;
 }
 
-async function findAllUsers(filters = {}) {
-  let sql = `
-    SELECT u.id, u.uuid, u.nik, u.nama_lengkap, u.email, u.no_hp, u.role,
-           u.puskesmas_id, pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
-           u.posyandu_id, py.uuid AS posyandu_uuid, py.nama_posyandu,
-           u.is_active, u.created_at
+async function findUserByUuidWithHash(uuid) {
+  const [rows] = await pool.query(
+    'SELECT id, uuid, password_hash FROM users WHERE uuid = ? AND deleted_at IS NULL LIMIT 1',
+    [uuid]
+  );
+  return rows[0] || null;
+}
+
+async function findUserByEmailExcludingUuid(email, excludeUuid) {
+  const [rows] = await pool.query(
+    'SELECT id FROM users WHERE email = ? AND uuid <> ? AND deleted_at IS NULL LIMIT 1',
+    [email, excludeUuid]
+  );
+  return rows[0] || null;
+}
+
+async function findUserByNikExcludingUuid(nik, excludeUuid) {
+  const [rows] = await pool.query(
+    'SELECT id FROM users WHERE nik = ? AND uuid <> ? AND deleted_at IS NULL LIMIT 1',
+    [nik, excludeUuid]
+  );
+  return rows[0] || null;
+}
+
+async function updateUserProfile(uuid, data) {
+  await pool.query(
+    `UPDATE users SET
+       nama_lengkap = COALESCE(?, nama_lengkap),
+       email = COALESCE(?, email),
+       no_hp = ?,
+       nik = ?
+     WHERE uuid = ? AND deleted_at IS NULL`,
+    [
+      data.nama_lengkap ?? null,
+      data.email ?? null,
+      data.no_hp ?? null,
+      data.nik ?? null,
+      uuid
+    ]
+  );
+  return findUserByUuid(uuid);
+}
+
+async function updateUserPasswordHash(uuid, passwordHash) {
+  const [res] = await pool.query(
+    'UPDATE users SET password_hash = ? WHERE uuid = ? AND deleted_at IS NULL',
+    [passwordHash, uuid]
+  );
+  return res.affectedRows > 0;
+}
+
+async function findAllUsers(filters = {}, pagination = null) {
+  let fromWhere = `
     FROM users u
     LEFT JOIN puskesmas pk ON pk.id = u.puskesmas_id
     LEFT JOIN posyandu py ON py.id = u.posyandu_id
@@ -138,20 +228,32 @@ async function findAllUsers(filters = {}) {
   `;
   const params = [];
   if (filters.role) {
-    sql += ' AND u.role = ?';
+    fromWhere += ' AND u.role = ?';
     params.push(filters.role);
   }
   if (filters.puskesmas_id) {
-    sql += ' AND u.puskesmas_id = ?';
+    fromWhere += ' AND u.puskesmas_id = ?';
     params.push(filters.puskesmas_id);
   }
   if (filters.posyandu_id) {
-    sql += ' AND u.posyandu_id = ?';
+    fromWhere += ' AND u.posyandu_id = ?';
     params.push(filters.posyandu_id);
   }
-  sql += ' ORDER BY u.created_at DESC';
-  const [rows] = await pool.query(sql, params);
-  return rows;
+  if (filters.q) {
+    fromWhere += ' AND (u.nama_lengkap LIKE ? OR u.email LIKE ?)';
+    const like = `%${filters.q}%`;
+    params.push(like, like);
+  }
+  return paginatedQuery(
+    `SELECT u.id, u.uuid, u.nik, u.nama_lengkap, u.email, u.no_hp, u.role,
+            u.puskesmas_id, pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
+            u.posyandu_id, py.uuid AS posyandu_uuid, py.nama_posyandu,
+            u.is_active, u.created_at`,
+    fromWhere,
+    'ORDER BY u.created_at DESC',
+    params,
+    pagination
+  );
 }
 
 async function createUser(data) {
@@ -178,13 +280,8 @@ async function updateLastLogin(userId) {
 }
 
 // ---------------- BALITA ----------------
-async function findAllBalita(scope = {}) {
-  let sql = `
-    SELECT b.id, b.uuid, b.orang_tua_id, u.uuid AS orang_tua_uuid, u.nama_lengkap AS nama_orang_tua,
-           b.posyandu_id, py.uuid AS posyandu_uuid, py.nama_posyandu,
-           py.puskesmas_id, pk.uuid AS puskesmas_uuid,
-           b.nik_balita, b.nama_balita, b.jenis_kelamin, b.tanggal_lahir,
-           b.berat_lahir_kg, b.panjang_lahir_cm, b.anak_ke, b.created_at
+async function findAllBalita(scope = {}, pagination = null) {
+  let fromWhere = `
     FROM balita b
     JOIN users u ON u.id = b.orang_tua_id
     JOIN posyandu py ON py.id = b.posyandu_id
@@ -193,20 +290,33 @@ async function findAllBalita(scope = {}) {
   `;
   const params = [];
   if (scope.orang_tua_id) {
-    sql += ' AND b.orang_tua_id = ?';
+    fromWhere += ' AND b.orang_tua_id = ?';
     params.push(scope.orang_tua_id);
   }
   if (scope.posyandu_id) {
-    sql += ' AND b.posyandu_id = ?';
+    fromWhere += ' AND b.posyandu_id = ?';
     params.push(scope.posyandu_id);
   }
   if (scope.puskesmas_id) {
-    sql += ' AND py.puskesmas_id = ?';
+    fromWhere += ' AND py.puskesmas_id = ?';
     params.push(scope.puskesmas_id);
   }
-  sql += ' ORDER BY b.nama_balita ASC';
-  const [rows] = await pool.query(sql, params);
-  return rows;
+  if (scope.q) {
+    fromWhere += ' AND (b.nama_balita LIKE ? OR u.nama_lengkap LIKE ?)';
+    const like = `%${scope.q}%`;
+    params.push(like, like);
+  }
+  return paginatedQuery(
+    `SELECT b.id, b.uuid, b.orang_tua_id, u.uuid AS orang_tua_uuid, u.nama_lengkap AS nama_orang_tua,
+            b.posyandu_id, py.uuid AS posyandu_uuid, py.nama_posyandu,
+            py.puskesmas_id, pk.uuid AS puskesmas_uuid,
+            b.nik_balita, b.nama_balita, b.jenis_kelamin, b.tanggal_lahir,
+            b.berat_lahir_kg, b.panjang_lahir_cm, b.anak_ke, b.created_at`,
+    fromWhere,
+    'ORDER BY b.nama_balita ASC',
+    params,
+    pagination
+  );
 }
 
 async function findBalitaByUuid(uuid) {
@@ -342,6 +452,11 @@ module.exports = {
   softDeletePosyandu,
   findUserByEmail,
   findUserByUuid,
+  findUserByUuidWithHash,
+  findUserByEmailExcludingUuid,
+  findUserByNikExcludingUuid,
+  updateUserProfile,
+  updateUserPasswordHash,
   findAllUsers,
   createUser,
   updateLastLogin,

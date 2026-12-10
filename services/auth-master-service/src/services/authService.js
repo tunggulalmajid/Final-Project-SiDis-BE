@@ -89,4 +89,51 @@ async function getProfile(userUuid) {
   return user;
 }
 
-module.exports = { registerMasyarakat, login, getProfile };
+async function updateProfile(userUuid, payload) {
+  const current = await repo.findUserByUuid(userUuid);
+  if (!current) {
+    throw new AppError(404, 'Pengguna tidak ditemukan.', 'USER_NOT_FOUND');
+  }
+
+  if (payload.email) {
+    const emailConflict = await repo.findUserByEmailExcludingUuid(payload.email, userUuid);
+    if (emailConflict) {
+      throw new AppError(409, 'Email sudah digunakan oleh akun lain.', 'EMAIL_EXISTS');
+    }
+  }
+
+  if (payload.nik) {
+    const nikConflict = await repo.findUserByNikExcludingUuid(payload.nik, userUuid);
+    if (nikConflict) {
+      throw new AppError(409, 'NIK sudah terdaftar pada akun lain.', 'NIK_EXISTS');
+    }
+  }
+
+  return repo.updateUserProfile(userUuid, {
+    nama_lengkap: payload.nama_lengkap,
+    email: payload.email,
+    no_hp: payload.no_hp !== undefined ? payload.no_hp : current.no_hp,
+    nik: payload.nik !== undefined ? payload.nik : current.nik
+  });
+}
+
+async function updatePassword(userUuid, currentPassword, newPassword) {
+  const user = await repo.findUserByUuidWithHash(userUuid);
+  if (!user) {
+    throw new AppError(404, 'Pengguna tidak ditemukan.', 'USER_NOT_FOUND');
+  }
+
+  const match = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!match) {
+    throw new AppError(422, 'Kata sandi saat ini tidak sesuai.', 'INVALID_CURRENT_PASSWORD');
+  }
+
+  if (currentPassword === newPassword) {
+    throw new AppError(422, 'Kata sandi baru tidak boleh sama dengan kata sandi saat ini.', 'SAME_PASSWORD');
+  }
+
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  await repo.updateUserPasswordHash(userUuid, newHash);
+}
+
+module.exports = { registerMasyarakat, login, getProfile, updateProfile, updatePassword };

@@ -7,13 +7,17 @@ class AppError extends Error {
   }
 }
 
-function sendSuccess(res, statusCode, message, data = null) {
-  return res.status(statusCode).json({
+function sendSuccess(res, statusCode, message, data = null, meta = null) {
+  const body = {
     success: true,
     message,
     data,
     errors: null
-  });
+  };
+  if (meta) {
+    body.meta = meta;
+  }
+  return res.status(statusCode).json(body);
 }
 
 module.exports = { AppError, sendSuccess };

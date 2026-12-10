@@ -5,6 +5,13 @@ const { AppError } = require('../utils/response');
 
 const BCRYPT_ROUNDS = 12;
 
+function parsePagination(query = {}) {
+  if (query.page === undefined && query.limit === undefined) return null;
+  const page = Math.max(1, Number(query.page || 1) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit || 10) || 10));
+  return { page, limit };
+}
+
 // ---------------- WILAYAH KABUPATEN JEMBER ----------------
 async function listKecamatan() {
   return repo.findAllKecamatan();
@@ -18,8 +25,9 @@ async function listDesa(query) {
 }
 
 // ---------------- PUSKESMAS ----------------
-async function listPuskesmas() {
-  return repo.findAllPuskesmas();
+async function listPuskesmas(query = {}) {
+  const filters = { q: query.q?.trim() || undefined };
+  return repo.findAllPuskesmas(filters, parsePagination(query));
 }
 
 async function createPuskesmas(payload) {
@@ -52,11 +60,14 @@ async function deletePuskesmas(uuid) {
 
 // ---------------- POSYANDU ----------------
 async function listPosyandu(userContext, query) {
-  const filters = { puskesmas_uuid: query.puskesmas_uuid };
+  const filters = {
+    puskesmas_uuid: query.puskesmas_uuid || undefined,
+    q: query.q?.trim() || undefined
+  };
   if (userContext.role === 'puskesmas') {
     filters.puskesmas_id = userContext.puskesmasId;
   }
-  return repo.findAllPosyandu(filters);
+  return repo.findAllPosyandu(filters, parsePagination(query));
 }
 
 async function createPosyandu(payload) {
@@ -127,12 +138,15 @@ async function deletePosyandu(uuid) {
 
 // ---------------- USERS ----------------
 async function listUsers(userContext, query) {
-  const filters = { role: query.role };
+  const filters = {
+    role: query.role || undefined,
+    q: query.q?.trim() || undefined
+  };
   if (userContext.role === 'kader') {
     filters.posyandu_id = userContext.posyanduId;
     filters.role = 'masyarakat';
   }
-  return repo.findAllUsers(filters);
+  return repo.findAllUsers(filters, parsePagination(query));
 }
 
 async function createUser(payload) {
@@ -166,12 +180,12 @@ async function createUser(payload) {
 }
 
 // ---------------- BALITA ----------------
-async function listBalita(userContext) {
-  const scope = {};
+async function listBalita(userContext, query = {}) {
+  const scope = { q: query.q?.trim() || undefined };
   if (userContext.role === 'masyarakat') scope.orang_tua_id = userContext.userId;
   else if (userContext.role === 'kader') scope.posyandu_id = userContext.posyanduId;
   else if (userContext.role === 'puskesmas') scope.puskesmas_id = userContext.puskesmasId;
-  return repo.findAllBalita(scope);
+  return repo.findAllBalita(scope, parsePagination(query));
 }
 
 async function getBalita(userContext, uuid) {

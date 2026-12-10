@@ -60,7 +60,8 @@ async function listDesa(req, res, next) {
 
 async function listPuskesmas(req, res, next) {
   try {
-    return sendSuccess(res, 200, 'Daftar Puskesmas berhasil diambil.', await masterService.listPuskesmas());
+    const result = await masterService.listPuskesmas(req.query);
+    return sendSuccess(res, 200, 'Daftar Puskesmas berhasil diambil.', result.rows, result.meta);
   } catch (err) {
     return next(err);
   }
@@ -95,7 +96,8 @@ async function deletePuskesmas(req, res, next) {
 
 async function listPosyandu(req, res, next) {
   try {
-    return sendSuccess(res, 200, 'Daftar Posyandu berhasil diambil.', await masterService.listPosyandu(req.userContext, req.query));
+    const result = await masterService.listPosyandu(req.userContext, req.query);
+    return sendSuccess(res, 200, 'Daftar Posyandu berhasil diambil.', result.rows, result.meta);
   } catch (err) {
     return next(err);
   }
@@ -130,7 +132,8 @@ async function deletePosyandu(req, res, next) {
 
 async function listUsers(req, res, next) {
   try {
-    return sendSuccess(res, 200, 'Daftar pengguna berhasil diambil.', await masterService.listUsers(req.userContext, req.query));
+    const result = await masterService.listUsers(req.userContext, req.query);
+    return sendSuccess(res, 200, 'Daftar pengguna berhasil diambil.', result.rows, result.meta);
   } catch (err) {
     return next(err);
   }
@@ -147,7 +150,8 @@ async function createUser(req, res, next) {
 
 async function listBalita(req, res, next) {
   try {
-    return sendSuccess(res, 200, 'Daftar balita berhasil diambil.', await masterService.listBalita(req.userContext));
+    const result = await masterService.listBalita(req.userContext, req.query);
+    return sendSuccess(res, 200, 'Daftar balita berhasil diambil.', result.rows, result.meta);
   } catch (err) {
     return next(err);
   }

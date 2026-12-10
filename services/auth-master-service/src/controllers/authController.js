@@ -16,6 +16,29 @@ const loginSchema = z.object({
   password: z.string().min(1)
 });
 
+const updateProfileSchema = z.object({
+  nama_lengkap: z.string().min(2).max(150),
+  email: z.string().email(),
+  no_hp: z.string().max(20).optional().nullable(),
+  nik: z
+    .string()
+    .regex(/^\d{16}$/, 'NIK harus terdiri dari 16 digit angka.')
+    .optional()
+    .nullable()
+    .or(z.literal(''))
+});
+
+const updatePasswordSchema = z
+  .object({
+    current_password: z.string().min(1, 'Kata sandi saat ini wajib diisi.'),
+    new_password: z.string().min(8, 'Kata sandi baru minimal 8 karakter.'),
+    confirm_password: z.string().min(8, 'Konfirmasi kata sandi minimal 8 karakter.')
+  })
+  .refine((data) => data.new_password === data.confirm_password, {
+    message: 'Konfirmasi kata sandi baru tidak cocok.',
+    path: ['confirm_password']
+  });
+
 async function register(req, res, next) {
   try {
     const payload = registerSchema.parse(req.body);
@@ -45,8 +68,36 @@ async function me(req, res, next) {
   }
 }
 
+async function updateMe(req, res, next) {
+  try {
+    const payload = updateProfileSchema.parse(req.body);
+    const updated = await authService.updateProfile(req.userContext.userUuid, {
+      ...payload,
+      nik: payload.nik ? payload.nik : null,
+      no_hp: payload.no_hp ? payload.no_hp : null
+    });
+    return sendSuccess(res, 200, 'Profil pengguna berhasil diperbarui.', updated);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function updatePassword(req, res, next) {
+  try {
+    const payload = updatePasswordSchema.parse(req.body);
+    await authService.updatePassword(
+      req.userContext.userUuid,
+      payload.current_password,
+      payload.new_password
+    );
+    return sendSuccess(res, 200, 'Kata sandi berhasil diperbarui.', null);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function logout(req, res) {
   return sendSuccess(res, 200, 'Logout berhasil. Silakan hapus token di sisi klien.', null);
 }
 
-module.exports = { register, login, me, logout };
+module.exports = { register, login, me, updateMe, updatePassword, logout };

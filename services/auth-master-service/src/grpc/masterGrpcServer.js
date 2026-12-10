@@ -49,7 +49,7 @@ async function getUsersByScope(call, callback) {
     if (puskesmas_id && Number(puskesmas_id) > 0) filters.puskesmas_id = Number(puskesmas_id);
     if (posyandu_id && Number(posyandu_id) > 0) filters.posyandu_id = Number(posyandu_id);
 
-    const rows = await repo.findAllUsers(filters);
+    const { rows } = await repo.findAllUsers(filters);
     return callback(null, {
       users: rows.map((u) => ({
         id: Number(u.id),
