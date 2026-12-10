@@ -52,6 +52,14 @@ components:
           type: string
         data:
           nullable: true
+        meta:
+          nullable: true
+          type: object
+          properties:
+            page: { type: integer }
+            limit: { type: integer }
+            total: { type: integer }
+            total_pages: { type: integer }
         errors:
           type: array
           nullable: true
@@ -421,6 +429,49 @@ paths:
       responses:
         "200":
           description: Profil pengguna
+    patch:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: FR-01 Memperbarui profil pribadi pengguna aktif (semua role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama_lengkap, email]
+              properties:
+                nama_lengkap: { type: string }
+                email: { type: string, format: email }
+                no_hp: { type: string, nullable: true }
+                nik: { type: string, nullable: true }
+      responses:
+        "200":
+          description: Profil pengguna berhasil diperbarui
+        "409":
+          description: Email atau NIK sudah digunakan akun lain
+
+  /api/v1/auth/me/password:
+    patch:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: FR-01 Mengubah kata sandi pengguna aktif (semua role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password, confirm_password]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password, minLength: 8 }
+                confirm_password: { type: string, format: password, minLength: 8 }
+      responses:
+        "200":
+          description: Kata sandi berhasil diperbarui
+        "422":
+          description: Kata sandi saat ini tidak sesuai atau kata sandi baru tidak valid
 
   /api/v1/auth/logout:
     post:
