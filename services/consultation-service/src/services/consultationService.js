@@ -10,12 +10,22 @@ function generateTicketCode() {
   return `KSL-${ts}${rand}`;
 }
 
-async function listConsultations(userContext) {
-  const scope = {};
+function parsePagination(query = {}) {
+  if (query.page === undefined && query.limit === undefined) return null;
+  const page = Math.max(1, Number(query.page || 1) || 1);
+  const limit = Math.min(100, Math.max(1, Number(query.limit || 10) || 10));
+  return { page, limit };
+}
+
+async function listConsultations(userContext, query = {}) {
+  const scope = {
+    status: query.status || undefined,
+    q: query.q?.trim() || undefined
+  };
   if (userContext.role === 'masyarakat') scope.pengaju_id = userContext.userId;
   else if (userContext.role === 'kader') scope.posyandu_id = userContext.posyanduId;
   else if (userContext.role === 'puskesmas') scope.puskesmas_id = userContext.puskesmasId;
-  return repo.findAllConsultations(scope);
+  return repo.findAllConsultations(scope, parsePagination(query));
 }
 
 async function getConsultationDetail(userContext, uuid) {

@@ -1,13 +1,7 @@
 const pool = require('../config/db');
 
-async function findAllConsultations(scope = {}) {
-  let sql = `
-    SELECT k.*, b.uuid AS balita_uuid, b.nama_balita, b.jenis_kelamin, b.tanggal_lahir,
-           u.uuid AS pengaju_uuid, u.nama_lengkap AS nama_pengaju,
-           pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
-           py.uuid AS posyandu_uuid, py.nama_posyandu,
-           pb.uuid AS pengukuran_terakhir_uuid, pb.berat_badan_kg, pb.tinggi_badan_cm,
-           pb.status_gizi_bb_u, pb.status_gizi_tb_u, pb.status_gizi_bb_tb
+async function findAllConsultations(scope = {}, pagination = null) {
+  let fromWhere = `
     FROM konsultasi_tumbuh_kembang k
     JOIN balita b ON b.id = k.balita_id
     JOIN posyandu py ON py.id = b.posyandu_id
@@ -18,20 +12,61 @@ async function findAllConsultations(scope = {}) {
   `;
   const params = [];
   if (scope.pengaju_id) {
-    sql += ' AND (k.pengaju_id = ? OR b.orang_tua_id = ?)';
+    fromWhere += ' AND (k.pengaju_id = ? OR b.orang_tua_id = ?)';
     params.push(scope.pengaju_id, scope.pengaju_id);
   }
   if (scope.posyandu_id) {
-    sql += ' AND b.posyandu_id = ?';
+    fromWhere += ' AND b.posyandu_id = ?';
     params.push(scope.posyandu_id);
   }
   if (scope.puskesmas_id) {
-    sql += ' AND k.puskesmas_id = ?';
+    fromWhere += ' AND k.puskesmas_id = ?';
     params.push(scope.puskesmas_id);
   }
-  sql += ' ORDER BY k.created_at DESC';
-  const [rows] = await pool.query(sql, params);
-  return rows;
+  if (scope.status) {
+    fromWhere += ' AND k.status_tiket = ?';
+    params.push(scope.status);
+  }
+  if (scope.q) {
+    fromWhere += ' AND (k.kode_tiket LIKE ? OR b.nama_balita LIKE ?)';
+    const like = `%${scope.q}%`;
+    params.push(like, like);
+  }
+
+  const baseSelect = `
+    SELECT k.*, b.uuid AS balita_uuid, b.nama_balita, b.jenis_kelamin, b.tanggal_lahir,
+           u.uuid AS pengaju_uuid, u.nama_lengkap AS nama_pengaju,
+           pk.uuid AS puskesmas_uuid, pk.nama_puskesmas,
+           py.uuid AS posyandu_uuid, py.nama_posyandu,
+           pb.uuid AS pengukuran_terakhir_uuid, pb.berat_badan_kg, pb.tinggi_badan_cm,
+           pb.status_gizi_bb_u, pb.status_gizi_tb_u, pb.status_gizi_bb_tb
+  `;
+  const orderBy = ' ORDER BY k.created_at DESC';
+
+  if (!pagination) {
+    const [rows] = await pool.query(`${baseSelect} ${fromWhere} ${orderBy}`, params);
+    return { rows, meta: null };
+  }
+
+  const { page, limit } = pagination;
+  const offset = (page - 1) * limit;
+  const [[countRow]] = await pool.query(`SELECT COUNT(*) AS total ${fromWhere}`, params);
+  const total = Number(countRow?.total || 0);
+  const [rows] = await pool.query(`${baseSelect} ${fromWhere} ${orderBy} LIMIT ? OFFSET ?`, [
+    ...params,
+    limit,
+    offset
+  ]);
+
+  return {
+    rows,
+    meta: {
+      page,
+      limit,
+      total,
+      total_pages: Math.max(1, Math.ceil(total / limit))
+    }
+  };
 }
 
 async function findConsultationByUuid(uuid) {

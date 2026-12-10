@@ -24,7 +24,8 @@ const followUpSchema = z.object({
 
 async function list(req, res, next) {
   try {
-    return sendSuccess(res, 200, 'Daftar tiket konsultasi berhasil diambil.', await service.listConsultations(req.userContext));
+    const result = await service.listConsultations(req.userContext, req.query);
+    return sendSuccess(res, 200, 'Daftar tiket konsultasi berhasil diambil.', result.rows, result.meta);
   } catch (err) {
     return next(err);
   }
