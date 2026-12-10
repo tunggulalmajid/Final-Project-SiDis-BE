@@ -94,11 +94,19 @@ def get_uploaded_thumbnail(filename: str):
 def list_articles(
     kategori: Optional[str] = None,
     q: Optional[str] = None,
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
     ctx: UserContext = Depends(get_user_context),
 ):
     only_published = ctx.role not in ("admin", "puskesmas")
-    rows = content_notif_repo.list_articles(only_published=only_published, kategori=kategori, search=q)
-    return envelope_success("Daftar artikel edukasi berhasil diambil.", rows)
+    rows, meta = content_notif_repo.list_articles(
+        only_published=only_published,
+        kategori=kategori,
+        search=q,
+        page=page,
+        limit=limit,
+    )
+    return envelope_success("Daftar artikel edukasi berhasil diambil.", rows, meta=meta)
 
 
 @router.get("/api/v1/articles/{slug_or_uuid}")

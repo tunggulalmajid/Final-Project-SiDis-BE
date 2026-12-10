@@ -16,29 +16,58 @@ def _serialize_row(row: dict | None) -> dict | None:
 
 
 # ---------------- ARTICLES (FR-10, FR-11) ----------------
-def list_articles(only_published: bool = True, kategori: str | None = None, search: str | None = None) -> list[dict]:
-    sql = """
-        SELECT a.id, a.uuid, a.penulis_id, u.nama_lengkap AS nama_penulis,
-               a.judul, a.slug, a.kategori, a.ringkasan, a.thumbnail_url,
-               a.status_publikasi, a.published_at, a.created_at, a.updated_at
+def list_articles(
+    only_published: bool = True,
+    kategori: str | None = None,
+    search: str | None = None,
+    page: int | None = None,
+    limit: int | None = None,
+) -> tuple[list[dict], dict | None]:
+    from_where = """
         FROM artikel_edukasi a
         JOIN users u ON u.id = a.penulis_id
         WHERE a.deleted_at IS NULL
     """
     params = []
     if only_published:
-        sql += " AND a.status_publikasi = 'published'"
+        from_where += " AND a.status_publikasi = 'published'"
     if kategori:
-        sql += " AND a.kategori = %s"
+        from_where += " AND a.kategori = %s"
         params.append(kategori)
     if search:
-        sql += " AND (a.judul LIKE %s OR a.ringkasan LIKE %s)"
+        from_where += " AND (a.judul LIKE %s OR a.ringkasan LIKE %s)"
         like = f"%{search}%"
         params.extend([like, like])
-    sql += " ORDER BY COALESCE(a.published_at, a.created_at) DESC"
+
+    base_select = """
+        SELECT a.id, a.uuid, a.penulis_id, u.nama_lengkap AS nama_penulis,
+               a.judul, a.slug, a.kategori, a.ringkasan, a.thumbnail_url,
+               a.status_publikasi, a.published_at, a.created_at, a.updated_at
+    """
+    order_by = " ORDER BY COALESCE(a.published_at, a.created_at) DESC"
+
     with db_cursor() as (cur, _):
-        cur.execute(sql, tuple(params))
-        return [_serialize_row(r) for r in cur.fetchall()]
+        if page is None and limit is None:
+            cur.execute(f"{base_select} {from_where} {order_by}", tuple(params))
+            return [_serialize_row(r) for r in cur.fetchall()], None
+
+        p = max(1, page or 1)
+        l = min(100, max(1, limit or 10))
+        offset = (p - 1) * l
+        cur.execute(f"SELECT COUNT(*) AS total {from_where}", tuple(params))
+        total = int(cur.fetchone()["total"])
+        cur.execute(
+            f"{base_select} {from_where} {order_by} LIMIT %s OFFSET %s",
+            tuple([*params, l, offset]),
+        )
+        rows = [_serialize_row(r) for r in cur.fetchall()]
+        meta = {
+            "page": p,
+            "limit": l,
+            "total": total,
+            "total_pages": max(1, (total + l - 1) // l),
+        }
+        return rows, meta
 
 
 def find_article_by_slug_or_uuid(slug_or_uuid: str, only_published: bool = True) -> dict | None:

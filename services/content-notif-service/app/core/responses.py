@@ -21,11 +21,11 @@ class AppError(Exception):
         super().__init__(message)
 
 
-def envelope_success(message: str, data=None, status_code: int = 200) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content={"success": True, "message": message, "data": data, "errors": None},
-    )
+def envelope_success(message: str, data=None, status_code: int = 200, meta=None) -> JSONResponse:
+    content = {"success": True, "message": message, "data": data, "errors": None}
+    if meta is not None:
+        content["meta"] = meta
+    return JSONResponse(status_code=status_code, content=content)
 
 
 def get_user_context(request: Request) -> UserContext:
