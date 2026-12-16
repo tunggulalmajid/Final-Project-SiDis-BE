@@ -51,4 +51,5 @@ export default function (data) {
 
   const instanceId = res.headers['X-Instance-Id'] || res.headers['X-Instance-ID'] || 'unknown';
   instanceCounter.add(1, { instance: instanceId });
+  console.log(`[LB] VU=${__VU} iter=${__ITER} instance=${instanceId} status=${res.status}`);
 }

@@ -45,7 +45,7 @@ async function getBalitaDetail(balitaUuid) {
 async function getLatestMeasurement(balitaUuid) {
   const target = await discoverGrpcTarget(
     'measurement-service',
-    process.env.MEASUREMENT_GRPC_TARGET || 'measurement-service-1:50052'
+    process.env.MEASUREMENT_GRPC_TARGET || 'measurement-service:50052'
   );
   const client = new proto.MeasurementLookupService(target, grpc.credentials.createInsecure());
   return new Promise((resolve, reject) => {

@@ -1,4 +1,12 @@
 import os
+import socket
+
+
+def _default_service_host() -> str:
+    try:
+        return socket.gethostbyname(socket.gethostname())
+    except OSError:
+        return "measurement-service"
 
 
 class Settings:
@@ -6,7 +14,7 @@ class Settings:
     GRPC_PORT: int = int(os.getenv("GRPC_PORT", "50052"))
     INSTANCE_ID: str = os.getenv("INSTANCE_ID", os.getenv("HOSTNAME", "measurement-service-1"))
     SERVICE_NAME: str = os.getenv("SERVICE_NAME", "measurement-service")
-    SERVICE_HOST: str = os.getenv("SERVICE_HOST", "measurement-service-1")
+    SERVICE_HOST: str = os.getenv("SERVICE_HOST") or _default_service_host()
 
     MYSQL_HOST: str = os.getenv("MYSQL_HOST", "mysql")
     MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", "3306"))

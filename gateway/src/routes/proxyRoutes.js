@@ -3,7 +3,7 @@ const { resolveServiceUrl } = require('../config/consulClient');
 
 const FALLBACKS = {
   authMaster: process.env.AUTH_MASTER_URL || 'http://auth-master-service:3001',
-  measurementLb: process.env.MEASUREMENT_LB_URL || 'http://nginx-lb:80',
+  measurement: process.env.MEASUREMENT_URL || process.env.MEASUREMENT_LB_URL || 'http://measurement-service:3002',
   consultation: process.env.CONSULTATION_URL || 'http://consultation-service:3003',
   contentNotif: process.env.CONTENT_NOTIF_URL || 'http://content-notif-service:3004'
 };
@@ -39,12 +39,11 @@ function registerProxyRoutes(app) {
     '/api/v1/auth',
     '/api/v1/master'
   ]);
-  // Measurement traffic routes through Nginx Load Balancer (NFR-04)
+  // Measurement traffic uses Consul Service Discovery + Round Robin LB (NFR-04)
   const measurementProxy = makeProxy(
     'measurement-service',
-    FALLBACKS.measurementLb,
-    ['/api/v1/schedules', '/api/v1/measurements', '/api/v1/nutrition'],
-    true
+    FALLBACKS.measurement,
+    ['/api/v1/schedules', '/api/v1/measurements', '/api/v1/nutrition']
   );
   const consultationProxy = makeProxy('consultation-service', FALLBACKS.consultation, [
     '/api/v1/consultations',

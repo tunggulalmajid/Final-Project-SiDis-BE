@@ -6,7 +6,13 @@ const CONSUL_BASE = `http://${CONSUL_HOST}:${CONSUL_PORT}`;
 
 const SERVICE_ID = `${process.env.SERVICE_NAME || 'api-gateway'}-${process.env.HOSTNAME || '1'}`;
 const cache = new Map();
-const CACHE_TTL_MS = 10000;
+const CACHE_TTL_MS = 5000;
+
+function pickRoundRobin(entry) {
+  const url = entry.urls[entry.nextIdx % entry.urls.length];
+  entry.nextIdx = (entry.nextIdx + 1) % entry.urls.length;
+  return url;
+}
 
 async function registerService() {
   const payload = {
@@ -42,21 +48,26 @@ async function deregisterService() {
 async function resolveServiceUrl(serviceName, fallbackUrl) {
   const now = Date.now();
   const cached = cache.get(serviceName);
-  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
-    return cached.url;
+  if (cached && now - cached.timestamp < CACHE_TTL_MS && cached.urls.length > 0) {
+    return pickRoundRobin(cached);
   }
 
   try {
     const res = await axios.get(`${CONSUL_BASE}/v1/health/service/${serviceName}?passing=true`, { timeout: 1500 });
     if (Array.isArray(res.data) && res.data.length > 0) {
-      const idx = Math.floor(Math.random() * res.data.length);
-      const svc = res.data[idx].Service;
-      const url = `http://${svc.Address}:${svc.Port}`;
-      cache.set(serviceName, { url, timestamp: now });
-      return url;
+      const urls = res.data
+        .map((item) => `http://${item.Service.Address}:${item.Service.Port}`)
+        .sort();
+      const entry = {
+        urls,
+        nextIdx: cached ? cached.nextIdx % urls.length : 0,
+        timestamp: now
+      };
+      cache.set(serviceName, entry);
+      return pickRoundRobin(entry);
     }
   } catch (err) {
-    // Fallback to static/LB URL if Consul is unreachable
+    // Fallback to static service URL if Consul is unreachable
   }
 
   return fallbackUrl;
